@@ -133,3 +133,376 @@ Mặc định local dùng `sqlite+aiosqlite:///./app.db`, tức file `app.db` �
 ```bash
 docker compose config
 ```
+
+
+## Use Case Diagram
+
+```mermaid
+flowchart LR
+    Customer([Customer])
+    Merchant([Merchant])
+    DP([Delivery Partner])
+
+    subgraph Platform["D2C F&B Platform"]
+        subgraph Customer_Functions["Customer Functions"]
+            UC1["Browse & Customize Item"]
+            UC2["Checkout & Real-time Shipping"]
+            UC5["Tracking & Post-purchase"]
+            UC6["Account Management"]
+            UC8["Review & Rating"]
+        end
+
+        subgraph Merchant_Functions["Merchant Functions"]
+            UC3["Merchant Order Processing"]
+            UC7["Menu Management"]
+        end
+
+        subgraph System_Services["System Services"]
+            UC4["Automated Delivery Dispatch"]
+            UC9["Notification Management"]
+            UC10["Payment Processing"]
+        end
+
+        subgraph Optional_Functions["Optional Functions"]
+            P1["Apply Promotion"]
+            P2["Apply Discount Code"]
+            R1["Write Review"]
+            R2["Reorder"]
+        end
+    end
+
+    Customer --> UC1
+    Customer --> UC2
+    Customer --> UC5
+    Customer --> UC6
+    Customer --> UC9
+
+    Merchant --> UC3
+    Merchant --> UC7
+    Merchant --> UC9
+
+    DP --> UC4
+    DP --> UC9
+
+    UC1 -.->|include| UC6
+    UC2 -.->|include| UC6
+    UC3 -.->|include| UC6
+    UC4 -.->|include| UC6
+    UC5 -.->|include| UC6
+
+    UC3 -.->|include| UC7
+    UC5 -.->|include| UC8
+
+    UC1 -.->|include| UC9
+    UC2 -.->|include| UC9
+    UC5 -.->|include| UC9
+
+    UC2 -.->|include| UC10
+
+    P1 -.->|extend| UC2
+    P2 -.->|extend| UC2
+    R1 -.->|extend| UC5
+    R2 -.->|extend| UC5
+```
+
+
+## System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Frontend["Frontend Layer"]
+        direction LR
+        Android["Android App (Compose)"]
+        RestClient["REST API Client"]
+        SSEClient["SSE Client"]
+
+        Android --> RestClient
+        Android --> SSEClient
+    end
+
+    subgraph API["API Layer"]
+        direction LR
+        Controllers["FastAPI Controllers"]
+        Auth["Authentication Middleware"]
+        Validation["Request Validation"]
+
+        Controllers --> Auth
+        Controllers --> Validation
+    end
+
+    subgraph Services["Service Layer"]
+        direction LR
+        OrderSvc["Order Service"]
+        DeliverySvc["Delivery Service"]
+        PaymentSvc["Payment Service"]
+        NotifSvc["Notification Service"]
+        ReviewSvc["Review Service"]
+        AuthSvc["Auth Service"]
+    end
+
+    subgraph Adapters["Adapter Layer"]
+        direction LR
+        DeliveryAdapter["Delivery Adapter<br/>(Mock / AhaMove / Lalamove)"]
+        PaymentAdapter["Payment Adapter<br/>(Mock / MoMo / VNPay)"]
+        NotifAdapter["Notification Adapter<br/>(Mock / HTTP)"]
+    end
+
+    subgraph Data["Data Layer"]
+        direction LR
+        Repo["Repository Pattern"]
+        ORM["ORM Models<br/>(SQLAlchemy 2.0 async)"]
+        DB[("PostgreSQL")]
+    end
+
+    RestClient --> Controllers
+    SSEClient --> Controllers
+
+    Auth --> AuthSvc
+
+    Validation --> OrderSvc
+    Validation --> DeliverySvc
+    Validation --> PaymentSvc
+    Validation --> ReviewSvc
+
+    OrderSvc --> DeliverySvc
+    OrderSvc --> PaymentSvc
+
+    DeliverySvc --> DeliveryAdapter
+    PaymentSvc --> PaymentAdapter
+    NotifSvc --> NotifAdapter
+
+    OrderSvc --> Repo
+    DeliverySvc --> Repo
+    PaymentSvc --> Repo
+    ReviewSvc --> Repo
+    AuthSvc --> Repo
+
+    Repo --> ORM
+    ORM --> DB
+
+    OrderSvc --> NotifSvc
+    DeliverySvc --> NotifSvc
+    NotifSvc --> SSEClient
+
+    DB -.-> Note["Value Objects:<br/>Address, Money, PhoneNumber<br/><br/>Persisted as JSONB columns<br/>via SQLAlchemy TypeDecorator"]
+```
+
+## Entity Relationship Diagram (ERD)
+
+```mermaid
+erDiagram
+    users {
+        UUID id PK
+        String email
+        String phone
+        String full_name
+        String password_hash
+        UserRole role
+        Boolean is_active
+        String avatar_url
+        DateTime last_login_at
+    }
+
+    restaurants {
+        UUID id PK
+        UUID owner_id FK
+        String name
+        Text description
+        Address address
+        String phone
+        String email
+        String logo_url
+        String cover_image_url
+        Boolean is_active
+        String opening_time
+        String closing_time
+        Money min_order_amount
+        Money delivery_fee
+        Decimal delivery_radius_km
+        Decimal rating
+        Integer total_reviews
+        RestaurantStatus status
+        DateTime busy_until
+        Text weekly_schedule
+        Text custom_schedules
+    }
+
+    categories {
+        UUID id PK
+        UUID restaurant_id FK
+        String name
+        Text description
+        String image_url
+        Integer display_order
+        Boolean is_active
+    }
+
+    menu_items {
+        UUID id PK
+        UUID restaurant_id FK
+        UUID category_id FK
+        String name
+        Text description
+        Money price
+        Money original_price
+        String image_url
+        MenuItemStatus status
+        Boolean is_vegetarian
+        Boolean is_vegan
+        Boolean is_spicy
+        Integer preparation_time_minutes
+        Integer calories
+        Text allergens
+        Integer display_order
+    }
+
+    promotions {
+        UUID id PK
+        UUID restaurant_id FK
+        String name
+        Text description
+        PromotionType type
+        Decimal value
+        Money min_order_amount
+        Money max_discount_amount
+        Integer usage_limit
+        Integer usage_count
+        Integer user_usage_limit
+        DateTime start_at
+        DateTime end_at
+        Boolean is_active
+        Text applicable_menu_item_ids
+        Text applicable_category_ids
+    }
+
+    orders {
+        UUID id PK
+        UUID customer_id FK
+        UUID restaurant_id FK
+        OrderStatus status
+        Money subtotal
+        Money delivery_fee
+        Money discount_amount
+        Money total_amount
+        UUID promotion_id FK
+        String promotion_code
+        DeliveryProvider delivery_provider
+        Address address
+        Text customer_note
+        Text restaurant_note
+        Integer estimated_preparation_time_minutes
+        DateTime confirmed_at
+        DateTime ready_at
+        DateTime dispatched_at
+        DateTime delivered_at
+        DateTime cancelled_at
+        Text cancellation_reason
+    }
+
+    order_items {
+        UUID id PK
+        UUID order_id FK
+        UUID menu_item_id FK
+        String menu_item_name
+        Money menu_item_price
+        Integer quantity
+        Text note
+        Text allergens
+        Money subtotal
+    }
+
+    payments {
+        UUID id PK
+        UUID order_id FK
+        Money amount
+        PaymentStatus status
+        String provider
+        String provider_transaction_id
+        Text provider_response
+        DateTime paid_at
+        DateTime failed_at
+        Text failure_reason
+    }
+
+    deliveries {
+        UUID id PK
+        UUID order_id FK
+        DeliveryProvider provider
+        String provider_order_id
+        DeliveryStatus status
+        String driver_name
+        String driver_phone
+        String driver_vehicle
+        String driver_license_plate
+        Address pickup_address
+        Address dropoff_address
+        Decimal distance_km
+        Integer estimated_duration_minutes
+        Money fee
+        DateTime assigned_at
+        DateTime picked_up_at
+        DateTime delivered_at
+        DateTime failed_at
+        Text failure_reason
+        String tracking_url
+    }
+
+    reviews {
+        UUID id PK
+        UUID customer_id FK
+        UUID restaurant_id FK
+        UUID order_id FK
+        Integer rating
+        Text comment
+        Text images
+        Boolean is_verified
+    }
+
+    modifier_groups {
+        UUID id PK
+        UUID menu_item_id FK
+        String name
+        Integer min_selection
+        Integer max_selection
+        Integer display_order
+    }
+
+    modifiers {
+        UUID id PK
+        UUID group_id FK
+        String name
+        Money price
+    }
+
+    order_item_modifiers {
+        UUID id PK
+        UUID order_item_id FK
+        UUID modifier_id FK
+    }
+
+    users ||--o{ restaurants : owns
+    users ||--o{ orders : places
+    users ||--o{ reviews : writes
+
+    restaurants ||--o{ categories : has
+    restaurants ||--o{ menu_items : offers
+    restaurants ||--o{ promotions : creates
+    restaurants ||--o{ orders : receives
+    restaurants ||--o{ reviews : gets
+
+    categories ||--o{ menu_items : contains
+
+    menu_items ||--o{ order_items : included_in
+    menu_items ||--o{ modifier_groups : has
+
+    promotions ||--o{ orders : applied_to
+
+    orders ||--o{ order_items : contains
+    orders ||--|| payments : has
+    orders ||--|| deliveries : has
+    orders ||--|| reviews : receives
+
+    modifier_groups ||--o{ modifiers : contains
+    order_items ||--o{ order_item_modifiers : has
+    modifiers ||--o{ order_item_modifiers : selected_as
+```
