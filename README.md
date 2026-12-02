@@ -210,7 +210,6 @@ flowchart LR
 
 ```mermaid
 direction LR
-flowchart TB
     subgraph Frontend["Frontend Layer"]
         direction LR
         Android["Android App (Compose)"]
