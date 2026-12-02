@@ -209,7 +209,7 @@ flowchart LR
 ## System Architecture
 
 ```mermaid
-direction LR
+flowchart LR
     subgraph Frontend["Frontend Layer"]
         direction LR
         Android["Android App (Compose)"]
