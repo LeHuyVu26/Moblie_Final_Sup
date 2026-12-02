@@ -209,6 +209,7 @@ flowchart LR
 ## System Architecture
 
 ```mermaid
+direction LR
 flowchart TB
     subgraph Frontend["Frontend Layer"]
         direction LR
@@ -291,6 +292,7 @@ flowchart TB
 
 ```mermaid
 erDiagram
+direction LR
     users {
         UUID id PK
         String email
